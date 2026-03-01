@@ -1,0 +1,32 @@
+version: "3.9"
+
+services:
+  web:
+    build: .
+    command: sh -c "/code/entrypoint.sh"
+    volumes:
+      - .:/code
+    ports:
+      - 8000:8000
+    env_file:
+      - .env
+    environment:
+      DJANGO_SUPERUSER_USERNAME: admin
+      DJANGO_SUPERUSER_EMAIL: admin@example.com
+      DJANGO_SUPERUSER_PASSWORD: admin123
+      PYTHONUNBUFFERED: 1
+    # IMPORTANT: Camera access works only when running Docker on Linux with host network
+    # For other systems, use browser's native camera access (recommended)
+    # Uncomment the lines below ONLY if running on Linux:
+    # devices:
+    #   - /dev/video0:/dev/video0
+    # privileged: true
+    # network_mode: host
+    
+    # For Mac/Windows, Docker Desktop handles it differently
+    # Use the browser's camera access feature instead
+
+
+# docker-compose down
+# docker-compose up --build (to start the application)
+# docker-compose down (to stop the application)

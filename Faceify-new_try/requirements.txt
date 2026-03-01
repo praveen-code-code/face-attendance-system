@@ -1,0 +1,10 @@
+Django
+django-cleanup
+django-object-actions
+django_user_agents
+dlib
+face-recognition
+opencv-python-headless
+imutils
+pillow
+numpy

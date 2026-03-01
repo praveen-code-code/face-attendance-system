@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% load static %}
+    <link rel="stylesheet" href='{% static "styling.css" %}'>
+    <title>Attendance App</title>
+</head>
+<body>
+    <ul class="topnav">
+        <li><a href="{% url 'home' %}">Home</a></li>
+        <li><a href="{% url 'admin:index' %}">Admin</a></li>
+        <li><a class="active" href="{% url 'app' %}">App</a></li>
+    </ul>
+
+    <div class="center">
+        <h1>Attendance Monitor</h1>
+        <form action='{% url "attendance" %}' method="GET">
+            <button class="button button1" type="submit">Start Attendance</button>
+        </form>
+        <p>Click the button above to start taking attendance.</p>
+        <p>Instructions:</p>
+        <ul style="text-align: left; display: inline-block;">
+            <li>Click "Start Camera" to begin</li>
+            <li>Click "Capture Photo" to take a picture and mark attendance</li>
+            <li>You can take multiple photos - each person will only be marked once</li>
+            <li>Click "Stop Camera" when done</li>
+        </ul>
+    </div>
+
+    <img class="logo" src='{% static "merlion_logo.png" %}' alt="Merlion Logo" width="200" height="110">
+    
+</body>
+</html>

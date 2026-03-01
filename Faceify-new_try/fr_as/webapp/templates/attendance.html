@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% load static %}
+    <link rel="stylesheet" href='{% static "styling.css" %}'>
+    <title>Attendance Capture</title>
+    <style>
+        .camera-container {
+            max-width: 800px;
+            margin: 30px auto;
+            text-align: center;
+        }
+        
+        #cameraFeed {
+            width: 100%;
+            max-width: 640px;
+            height: auto;
+            border: 3px solid #ddd;
+            border-radius: 8px;
+            background-color: #000;
+            margin: 20px auto;
+            display: block;
+        }
+        
+        .button-group {
+            margin: 20px 0;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 30px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+        
+        .btn-primary {
+            background-color: #4CAF50;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background-color: #45a049;
+        }
+        
+        .btn-danger {
+            background-color: #f44336;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background-color: #da190b;
+        }
+        
+        .btn-secondary {
+            background-color: #2196F3;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background-color: #0b7dda;
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .status-message {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        
+        .status-success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status-info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .attendance-results {
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 5px;
+            text-align: left;
+        }
+        
+        .result-item {
+            padding: 10px;
+            margin: 10px 0;
+            background-color: white;
+            border-left: 5px solid #2196F3;
+            border-radius: 3px;
+        }
+        
+        .result-item.present {
+            border-left-color: #4CAF50;
+        }
+        
+        .result-item.late {
+            border-left-color: #FFC107;
+        }
+        
+        .result-item.unknown {
+            border-left-color: #f44336;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <ul class="topnav">
+        <li><a href="{% url 'home' %}">Home</a></li>
+        <li><a href="{% url 'admin:index' %}">Admin</a></li>
+        <li><a class="active" href="{% url 'app' %}">App</a></li>
+    </ul>
+
+    <div class="camera-container">
+        <h1>Attendance Capture</h1>
+        
+        <!-- Messages from Django -->
+        {% for message in messages %} 
+            {% if message.level == 25 %}
+                <div class="status-message status-success"> 
+                    <strong>SUCCESS!</strong> {{message}} 
+                </div> 
+            {% elif message.level == 30 %}
+                <div class="status-message status-info"> 
+                    <strong>INFO:</strong> {{message}} 
+                </div> 
+            {% else %}
+                <div class="status-message status-error"> 
+                    <strong>ERROR!</strong> {{message}} 
+                </div>
+            {% endif %}
+        {% endfor %}
+
+        <!-- Camera Feed -->
+        <div>
+            <canvas id="cameraFeed"></canvas>
+            <div id="cameraStatus" class="status-message status-info" style="display: none;"></div>
+        </div>
+
+        <!-- Control Buttons -->
+        <div class="button-group">
+            <button id="startBtn" class="btn btn-primary" onclick="startCamera()">
+                Start Camera
+            </button>
+            <button id="captureBtn" class="btn btn-secondary" onclick="capturePhoto()" disabled>
+                Capture Photo
+            </button>
+            <button id="stopBtn" class="btn btn-danger" onclick="stopCamera()" disabled>
+                Stop Camera
+            </button>
+        </div>
+
+        <!-- Status Messages -->
+        <div id="statusMessage"></div>
+
+        <!-- Attendance Results -->
+        <div id="attendanceResults"></div>
+    </div>
+
+    <script>
+        let cameraRunning = false;
+        const canvas = document.getElementById('cameraFeed');
+        const ctx = canvas.getContext('2d');
+        let videoElement = null;
+        
+        // Set canvas size
+        canvas.width = 640;
+        canvas.height = 480;
+
+        async function startCamera() {
+            try {
+                const response = await fetch('{% url "start_camera" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken')
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    // Use browser's camera access
+                    const constraints = {
+                        video: {
+                            width: { ideal: 640 },
+                            height: { ideal: 480 }
+                        },
+                        audio: false
+                    };
+                    
+                    navigator.mediaDevices.getUserMedia(constraints)
+                        .then(mediaStream => {
+                            videoElement = document.createElement('video');
+                            videoElement.srcObject = mediaStream;
+                            videoElement.setAttribute('playsinline', true); // iOS support
+                            videoElement.play();
+                            
+                            cameraRunning = true;
+                            updateButtonStates();
+                            
+                            // Wait for video to load
+                            setTimeout(() => {
+                                // Draw video frames to canvas
+                                const drawFrame = () => {
+                                    if (!cameraRunning || !videoElement) return;
+                                    try {
+                                        ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+                                        requestAnimationFrame(drawFrame);
+                                    } catch (e) {
+                                        console.error('Error drawing frame:', e);
+                                    }
+                                };
+                                drawFrame();
+                            }, 500);
+                            
+                            showStatus('Camera started successfully! Click "Capture Photo" to take a snapshot.', 'success');
+                        })
+                        .catch(error => {
+                            let errorMsg = error.message;
+                            
+                            // Provide helpful error messages
+                            if (error.name === 'NotAllowedError') {
+                                errorMsg = 'Camera access denied. Please:\n1. Click the camera icon in address bar\n2. Allow camera access\n3. Reload page and try again';
+                            } else if (error.name === 'NotFoundError') {
+                                errorMsg = 'No camera found. Please:\n1. Check if camera is connected\n2. Close other apps using camera\n3. Refresh and try again';
+                            } else if (error.name === 'NotReadableError') {
+                                errorMsg = 'Camera is in use by another application. Please:\n1. Close other apps using camera\n2. Refresh the page\n3. Try again';
+                            } else if (error.name === 'SecurityError') {
+                                errorMsg = 'Camera access blocked by browser security. Please:\n1. Use HTTPS (or localhost)\n2. Check browser permissions\n3. Try a different browser';
+                            }
+                            
+                            showStatus('Camera access denied: ' + errorMsg, 'error');
+                            console.error('Camera error:', error);
+                        });
+                } else {
+                    showStatus('Failed to start camera: ' + data.message, 'error');
+                }
+            } catch (error) {
+                showStatus('Error starting camera: ' + error.message, 'error');
+                console.error('Fetch error:', error);
+            }
+        }
+
+        async function capturePhoto() {
+            if (!cameraRunning) {
+                showStatus('Please start the camera first!', 'error');
+                return;
+            }
+
+            showStatus('Capturing and processing...', 'info');
+            document.getElementById('captureBtn').disabled = true;
+
+            try {
+                // Get canvas data as blob
+                canvas.toBlob(async (blob) => {
+                    if (!blob) {
+                        showStatus('Failed to capture image. Try again.', 'error');
+                        document.getElementById('captureBtn').disabled = false;
+                        return;
+                    }
+
+                    const formData = new FormData();
+                    formData.append('photo', blob, 'capture.jpg');
+
+                    const response = await fetch('{% url "capture_photo" %}', {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-CSRFToken': getCookie('csrftoken')
+                        }
+                    });
+
+                    const data = await response.json();
+
+                    if (data.status === 'success') {
+                        // Display captured frame
+                        const img = new Image();
+                        img.onload = () => {
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        };
+                        img.onerror = () => {
+                            console.error('Failed to load image');
+                        };
+                        img.src = data.frame;
+
+                        displayResults(data.attendance_results);
+                        showStatus('Photo captured and processed successfully!', 'success');
+                    } else {
+                        showStatus('Error: ' + data.message, 'error');
+                    }
+
+                    document.getElementById('captureBtn').disabled = false;
+                }, 'image/jpeg', 0.95);
+
+            } catch (error) {
+                showStatus('Error capturing photo: ' + error.message, 'error');
+                console.error('Capture error:', error);
+                document.getElementById('captureBtn').disabled = false;
+            }
+        }
+
+        async function stopCamera() {
+            try {
+                // Stop video stream
+                if (videoElement && videoElement.srcObject) {
+                    videoElement.srcObject.getTracks().forEach(track => track.stop());
+                    videoElement = null;
+                }
+
+                const response = await fetch('{% url "stop_camera" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken')
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    cameraRunning = false;
+                    ctx.fillStyle = '#000';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '20px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('Camera Stopped', canvas.width / 2, canvas.height / 2);
+                    updateButtonStates();
+                    showStatus('Camera stopped', 'success');
+                } else {
+                    showStatus('Failed to stop camera: ' + data.message, 'error');
+                }
+            } catch (error) {
+                showStatus('Error stopping camera: ' + error.message, 'error');
+                console.error('Stop error:', error);
+            }
+        }
+
+        function displayResults(results) {
+            const resultsDiv = document.getElementById('attendanceResults');
+            
+            if (results.length === 0) {
+                resultsDiv.innerHTML = '<div class="status-message status-error">No faces detected or recognized in the image.</div>';
+                return;
+            }
+
+            let html = '<div class="attendance-results"><h3>Attendance Results:</h3>';
+            
+            results.forEach((result, index) => {
+                let className = 'result-item unknown';
+                if (result.status === 'Present') {
+                    className = 'result-item present';
+                } else if (result.status === 'Late') {
+                    className = 'result-item late';
+                }
+
+                html += `<div class="${className}">
+                    <strong>Student ${index + 1}:</strong> ${result.name}<br>
+                    <strong>Status:</strong> ${result.status}<br>
+                    <strong>Message:</strong> ${result.message}`;
+                
+                if (result.time) {
+                    html += `<br><strong>Time:</strong> ${result.time}`;
+                }
+                if (result.grade) {
+                    html += `<br><strong>Grade:</strong> ${result.grade}`;
+                }
+                
+                html += '</div>';
+            });
+            
+            html += '</div>';
+            resultsDiv.innerHTML = html;
+        }
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.className = `status-message status-${type}`;
+            statusDiv.innerHTML = message.replace(/\n/g, '<br>');
+            statusDiv.style.display = 'block';
+        }
+
+        function updateButtonStates() {
+            document.getElementById('startBtn').disabled = cameraRunning;
+            document.getElementById('captureBtn').disabled = !cameraRunning;
+            document.getElementById('stopBtn').disabled = !cameraRunning;
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        // Initialize button states on page load
+        window.addEventListener('load', updateButtonStates);
+    </script>
+</body>
+</html>
